@@ -77,7 +77,7 @@ Prima di fare una PR:
 
 ## ❓ Domande?
 
-Non esitare a chiedere! Apri una Issue o contattaci.
+Non esitare a chiedere! Apri una Issue o contattami.
 
 ---
 
