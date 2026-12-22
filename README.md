@@ -124,6 +124,10 @@ The plugin automatically uses the first available terminal in this order:
 
 Bug reports, ideas, and pull requests are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, architecture notes, and test/lint instructions.
 
+## Development Notes
+
+This project was developed with an AI-assisted workflow. Requirements, code review, and runtime validation on Linux are owned by the author.
+
 ## License
 
 Licensed under the [MIT License](LICENSE).
