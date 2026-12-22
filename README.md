@@ -1,30 +1,37 @@
-# Terminal Albert Plugin
+# Albert Shell Runner
 
-[![CI](https://github.com/SCuteOff/Terminal-Albert-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/SCuteOff/Terminal-Albert-plugin/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/SCuteOff/albert-shell-runner/actions/workflows/ci.yml/badge.svg)](https://github.com/SCuteOff/albert-shell-runner/actions/workflows/ci.yml)
+[![Albert Python API 5.0](https://img.shields.io/badge/Albert%20Python%20API-5.0-4CAF50.svg)](https://albertlauncher.github.io/)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Run shell commands and saved shortcuts directly from the [Albert](https://albertlauncher.github.io/) launcher. Type `cmd ` followed by any command, and it opens in your terminal window automatically.
+A lightweight Python plugin for the [Albert](https://albertlauncher.github.io/) launcher on Linux. Run any shell command or saved shortcut directly from Albert in your terminal window — no extra dependencies required.
 
-## Features
+## What It Does
 
-- **Run any command:** Type `cmd htop` or `cmd ls -la` straight from Albert.
+- **Run commands instantly:** Open Albert and type `cmd ls -la` or `$ls -la` to run commands in your terminal.
+- **Two triggers (`cmd ` and optional `$`):** Use `cmd ` by default, or the shorter `$` prefix (both `$ls -la` and `$ ls -la` work). You can turn `$` on or off anytime in the plugin settings.
 - **Custom shortcuts (aliases):** Save long commands under short names in a simple JSON file.
-- **Easy editing:** Type `cmd edit-aliases` to open your shortcuts file in your editor (`$VISUAL`, `$EDITOR`, `nano`, or `vi`).
-- **Instant reload:** Changes to your alias file take effect on the next query without restarting Albert.
-- **Automatic terminal detection:** Finds your installed terminal emulator automatically and shows a clear message if none is supported.
+- **Quick alias editing:** Type `cmd edit-aliases` (or `$edit-aliases`) to open your shortcuts file in your preferred editor (`$VISUAL`, `$EDITOR`, `nano`, or `vi`). Changes apply immediately on the next query.
+- **Automatic terminal detection:** Automatically finds your installed terminal emulator and warns you clearly if none is supported.
 
-## Quick Installation
+## Requirements
 
-1. **Clone the repository and run the installer:**
+- **Linux** with **Albert** (Python Plugin Interface **5.0** and **Python plugins** enabled)
+- **Python 3.10+**
+- **bash** and at least one [supported terminal](#supported-terminals)
+
+## Installation
+
+1. **Download the plugin and run the installer:**
 
    ```bash
-   git clone https://github.com/SCuteOff/Terminal-Albert-plugin.git
-   cd Terminal-Albert-plugin
+   git clone https://github.com/SCuteOff/albert-shell-runner.git
+   cd albert-shell-runner
    ./install.sh
    ```
 
-   The installer copies the plugin files into `~/.local/share/albert/python/plugins/terminal` and creates a starter alias file at `~/.config/albert/terminal-aliases.json` if you do not already have one (respecting `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME`). It is safe to run again when updating.
+   This copies the plugin into `~/.local/share/albert/python/plugins/shell_runner` and creates a starter alias file at `~/.config/albert/terminal-aliases.json` if you don't already have one (respecting `$XDG_DATA_HOME` and `$XDG_CONFIG_HOME`). You can safely re-run `./install.sh` to update without overwriting your aliases.
 
 2. **Restart Albert:**
 
@@ -32,38 +39,54 @@ Run shell commands and saved shortcuts directly from the [Albert](https://albert
    pkill -x albert 2>/dev/null || true; nohup albert >/dev/null 2>&1 &
    ```
 
-3. **Enable the plugin:**
+3. **Enable the plugin in Albert:**
 
    - Open **Albert Settings** (`Alt+,` or the gear icon).
-   - Go to **Plugins** (or **Extensions**) -> **Python**.
-   - Toggle **Terminal** on. The default trigger is `cmd `.
+   - Go to **Plugins** and make sure **Python plugins** is enabled.
+   - Toggle **Shell Runner** on.
 
 <details>
-<summary>Manual installation (optional)</summary>
+<summary>Manual installation</summary>
 
 ```bash
-mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/albert/python/plugins/terminal"
-cp __init__.py core.py "${XDG_DATA_HOME:-$HOME/.local/share}/albert/python/plugins/terminal/"
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/albert/python/plugins/shell_runner"
+cp __init__.py core.py "${XDG_DATA_HOME:-$HOME/.local/share}/albert/python/plugins/shell_runner/"
 ```
+
+</details>
+
+<details>
+<summary>Uninstall</summary>
+
+Remove the installed plugin folder and restart Albert:
+
+```bash
+rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/albert/python/plugins/shell_runner"
+```
+
+Your personal aliases file (`~/.config/albert/terminal-aliases.json`) is kept intact; delete it manually if you no longer need it.
 
 </details>
 
 ## Usage
 
-Open Albert and type `cmd ` followed by a command, a shortcut, or `edit-aliases`:
+Open Albert and type `cmd ` or `$` followed by a shell command, an alias, or `edit-aliases`:
 
 ```text
 cmd ls -la
-cmd htop
+$ls -la
+$ htop
 cmd edit-aliases
-cmd update
+$update
 ```
 
-Commands start in your home folder (`~`). After a command finishes, the terminal stays open and displays `Press Enter to close...` so you can read the output.
+- Commands run in your home directory (`~`).
+- When a command finishes, the terminal stays open (`Press Enter to close...`) so you can read the output.
+- **Disabling or changing triggers:** Open **Albert Settings → Plugins → Shell Runner** to toggle **Enable '$' trigger**. After toggling it, restart Albert (or disable and re-enable the plugin) so Albert updates its trigger registration. You can also remap triggers in **Albert Settings → Query**.
 
 ## Custom Aliases
 
-Shortcuts are stored in `~/.config/albert/terminal-aliases.json` as a simple list of `"name": "command"` pairs:
+Aliases live in `~/.config/albert/terminal-aliases.json` as simple `"shortcut": "command"` pairs:
 
 ```json
 {
@@ -74,53 +97,32 @@ Shortcuts are stored in `~/.config/albert/terminal-aliases.json` as a simple lis
 }
 ```
 
-- Run `cmd edit-aliases` to open this file directly in your editor (`$VISUAL`, then `$EDITOR`, falling back to `nano` or `vi`).
-- Save the file and your updated aliases are ready the next time you use `cmd `.
-- If the file is missing or has invalid JSON, the plugin skips loading it safely instead of crashing.
+- Run `cmd edit-aliases` (or `$edit-aliases`) to open this file directly in your editor.
+- Save the file and your changes take effect on the very next query — no need to restart Albert.
+- If the file is missing or contains invalid JSON, the plugin skips it safely instead of crashing.
 
 ## Supported Terminals
 
-The plugin automatically picks the first available terminal in this order:
+The plugin automatically uses the first available terminal in this order:
 
-| Priority | Terminal | Command checked |
+| Priority | Terminal | Command |
 | :--- | :--- | :--- |
 | 1 | Ptyxis | `ptyxis` |
 | 2 | GNOME Terminal | `gnome-terminal` |
 | 3 | Konsole | `konsole` |
 | 4 | xterm | `xterm` |
 
-> **Note:** **Ptyxis** (`ptyxis`) and **GNOME Console** (`kgx`) are different terminals. `kgx` is not currently in the built-in list.
+> **Note:** **Ptyxis** (`ptyxis`) and **GNOME Console** (`kgx`) are different terminals; `kgx` is not currently in the built-in list.
 
-If none of these terminals is installed, Albert displays a message telling you which ones are supported.
+## Troubleshooting
 
-## Requirements
+- **The plugin doesn't appear in Albert:** Make sure **Python plugins** is enabled in Albert Settings, restart Albert, and verify your Albert version supports Python Plugin Interface `5.0`.
+- **The `$` trigger still fires after unchecking it:** Restart Albert (or uncheck and re-check **Shell Runner** in Plugins) so Albert unregisters the `$` trigger.
+- **"No supported terminal emulator found":** Install one of the terminals listed in [Supported Terminals](#supported-terminals).
 
-- **Linux** with **Albert** supporting **Python Plugin Interface `4.0`** (`md_iid = "4.0"`).
-  - *Note:* Albert Python Interface `5.0+` introduced breaking handler changes (`GeneratorQueryHandler`) and is not currently targeted.
-- **Python 3.10+**
-- **bash** and at least one supported terminal listed above.
+## Contributing
 
-## Development & Testing
-
-The plugin has zero external runtime dependencies and keeps its logic separated from Albert so it can be tested anywhere:
-
-- `core.py` — pure standard-library logic (alias parsing and validation, terminal/editor detection, query resolution, safe positional argument passing to `bash -c`, and process launching).
-- `__init__.py` — thin Albert Interface `4.0` adapter (`configWidget` with HTML escaping, `handleTriggerQuery`, and timestamp-based alias reloading).
-
-Run the same checks used in CI locally (no Albert installation required):
-
-```bash
-python -m pip install pytest ruff
-ruff check .
-ruff format --check .
-pytest -v
-```
-
-GitHub Actions (`.github/workflows/ci.yml`) runs these checks on Python `3.10` and `3.12` on every push to `main` and pull request.
-
-## Development Notes
-
-This project was developed with an AI-assisted workflow. Requirements, code review, and runtime validation on Linux are owned by the author.
+Bug reports, ideas, and pull requests are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, architecture notes, and test/lint instructions.
 
 ## License
 

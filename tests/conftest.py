@@ -18,9 +18,15 @@ def _make_albert_stub() -> types.ModuleType:
 
     class PluginInstance:
         def __init__(self) -> None:
-            pass
+            self._config: dict[str, Any] = {}
 
-    class TriggerQueryHandler:
+        def readConfig(self, key: str, value_type: type[Any]) -> Any:
+            return self._config.get(key)
+
+        def writeConfig(self, key: str, value: Any) -> None:
+            self._config[key] = value
+
+    class GeneratorQueryHandler:
         def __init__(self) -> None:
             pass
 
@@ -44,7 +50,7 @@ def _make_albert_stub() -> types.ModuleType:
             self.actions = actions or []
 
     albert_stub.PluginInstance = PluginInstance
-    albert_stub.TriggerQueryHandler = TriggerQueryHandler
+    albert_stub.GeneratorQueryHandler = GeneratorQueryHandler
     albert_stub.Action = Action
     albert_stub.StandardItem = StandardItem
     return albert_stub

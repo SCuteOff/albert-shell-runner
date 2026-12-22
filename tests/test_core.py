@@ -31,9 +31,15 @@ def _load_plugin_module(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
 
     class PluginInstance:
         def __init__(self) -> None:
-            pass
+            self._config: dict[str, Any] = {}
 
-    class TriggerQueryHandler:
+        def readConfig(self, key: str, value_type: type[Any]) -> Any:
+            return self._config.get(key)
+
+        def writeConfig(self, key: str, value: Any) -> None:
+            self._config[key] = value
+
+    class GeneratorQueryHandler:
         def __init__(self) -> None:
             pass
 
@@ -57,7 +63,7 @@ def _load_plugin_module(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
             self.actions = actions or []
 
     albert_stub.PluginInstance = PluginInstance
-    albert_stub.TriggerQueryHandler = TriggerQueryHandler
+    albert_stub.GeneratorQueryHandler = GeneratorQueryHandler
     albert_stub.Action = Action
     albert_stub.StandardItem = StandardItem
 
@@ -71,13 +77,14 @@ def _load_plugin_module(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     return module
 
 
-class _FakeQuery:
-    def __init__(self, string: str) -> None:
-        self.string = string
-        self.items: list[Any] = []
+class _FakeQueryContext:
+    def __init__(self, query: str, trigger: str = "cmd ") -> None:
+        self.query = query
+        self.trigger = trigger
 
-    def add(self, item: Any) -> None:
-        self.items.append(item)
+
+def _collect_items(handler: Any, query: str, trigger: str = "cmd ") -> list[Any]:
+    return [item for batch in handler.items(_FakeQueryContext(query, trigger)) for item in batch]
 
 
 # --- Alias loading and config file management ---
@@ -276,7 +283,8 @@ def test_launch_process_success_and_oserror(tmp_path: Path) -> None:
 
 def test_plugin_metadata_and_html_escaping(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     plugin_mod = _load_plugin_module(monkeypatch)
-    assert plugin_mod.md_iid == "4.0"
+    assert plugin_mod.md_iid == "5.0"
+    assert isinstance(plugin_mod.md_authors, list)
 
     config = tmp_path / "terminal-aliases.json"
     config.write_text(
@@ -287,10 +295,48 @@ def test_plugin_metadata_and_html_escaping(monkeypatch: pytest.MonkeyPatch, tmp_
     monkeypatch.setattr(core, "detect_terminal", lambda: core.TerminalSpec("ptyxis", "--"))
 
     plugin = plugin_mod.Plugin()
-    widget_text = "\n".join(item["text"] for item in plugin.configWidget())
+    widget = plugin.configWidget()
+    widget_text = "\n".join(item["text"] for item in widget if "text" in item)
     assert "&lt;tag&gt;" in widget_text
     assert "echo 1 &amp; 2 &gt; /dev/null" in widget_text
     assert "<tag>" not in widget_text
+    assert any(
+        item.get("type") == "checkbox" and item.get("property") == "enable_dollar_trigger"
+        for item in widget
+    )
+
+
+def test_plugin_optional_dollar_trigger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    plugin_mod = _load_plugin_module(monkeypatch)
+    config = tmp_path / "terminal-aliases.json"
+    config.write_text(json.dumps({"ll": "ls -lah"}), encoding="utf-8")
+    monkeypatch.setattr(core, "get_default_config_path", lambda: config)
+    monkeypatch.setattr(core, "detect_terminal", lambda: core.TerminalSpec("ptyxis", "--"))
+
+    plugin = plugin_mod.Plugin()
+    assert plugin.enable_dollar_trigger is True
+    extensions = plugin.extensions()
+    assert len(extensions) == 2
+
+    dollar_handler = extensions[1]
+    assert dollar_handler.defaultTrigger() == "$"
+    assert _collect_items(dollar_handler, "ls -la", "$")[0].text == "Run: ls -la"
+    assert _collect_items(dollar_handler, " ll", "$")[0].text == "Run: ls -lah"
+
+    plugin.enable_dollar_trigger = False
+    assert plugin.readConfig("enable_dollar_trigger", bool) is False
+    assert plugin.extensions() == [plugin]
+    assert _collect_items(dollar_handler, "ls -la", "$") == []
+
+
+def test_plugin_loads_sibling_core_without_sys_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(sys.modules, "core", raising=False)
+    monkeypatch.delitem(sys.modules, "terminal_plugin_test.core", raising=False)
+    repo_root = Path(__file__).resolve().parent.parent
+    monkeypatch.setattr(sys, "path", [p for p in sys.path if Path(p).resolve() != repo_root])
+
+    plugin_mod = _load_plugin_module(monkeypatch)
+    assert plugin_mod.core.EDIT_ALIASES_COMMAND == "edit-aliases"
 
 
 def test_plugin_handles_missing_terminal_and_editor(
@@ -302,18 +348,16 @@ def test_plugin_handles_missing_terminal_and_editor(
 
     monkeypatch.setattr(core, "detect_terminal", lambda: None)
     plugin_no_term = plugin_mod.Plugin()
-    q_term = _FakeQuery("ls")
-    plugin_no_term.handleTriggerQuery(q_term)
-    assert len(q_term.items) == 1
-    assert q_term.items[0].id == "no_terminal"
+    term_items = _collect_items(plugin_no_term, "ls")
+    assert len(term_items) == 1
+    assert term_items[0].id == "no_terminal"
 
     monkeypatch.setattr(core, "detect_terminal", lambda: core.TerminalSpec("xterm", "-e"))
     monkeypatch.setattr(core, "resolve_editor", lambda: None)
     plugin_no_editor = plugin_mod.Plugin()
-    q_editor = _FakeQuery("edit-aliases")
-    plugin_no_editor.handleTriggerQuery(q_editor)
-    assert len(q_editor.items) == 1
-    assert q_editor.items[0].id == "no_editor"
+    editor_items = _collect_items(plugin_no_editor, "edit-aliases")
+    assert len(editor_items) == 1
+    assert editor_items[0].id == "no_editor"
 
 
 def test_plugin_reloads_aliases_when_file_changes(
@@ -327,16 +371,14 @@ def test_plugin_reloads_aliases_when_file_changes(
     monkeypatch.setattr(core, "detect_terminal", lambda: core.TerminalSpec("ptyxis", "--"))
 
     plugin = plugin_mod.Plugin()
-    q1 = _FakeQuery("ll")
-    plugin.handleTriggerQuery(q1)
-    assert q1.items[0].text == "Run: ll"
+    items_before = _collect_items(plugin, "ll")
+    assert items_before[0].text == "Run: ll"
 
     config.write_text(json.dumps({"ll": "ls -lah"}), encoding="utf-8")
     # Ensure mtime_ns differs even on fast filesystems with coarse timestamp resolution.
     new_stat = config.stat()
     os.utime(config, ns=(new_stat.st_atime_ns, new_stat.st_mtime_ns + 1_000_000))
 
-    q2 = _FakeQuery("ll")
-    plugin.handleTriggerQuery(q2)
-    assert q2.items[0].text == "Run: ls -lah"
-    assert "alias: ll" in q2.items[0].subtext
+    items_after = _collect_items(plugin, "ll")
+    assert items_after[0].text == "Run: ls -lah"
+    assert "alias: ll" in items_after[0].subtext

@@ -1,4 +1,4 @@
-"""Core, Albert-independent logic for the Albert Terminal plugin."""
+"""Core, Albert-independent logic for the Albert Shell Runner plugin."""
 
 from __future__ import annotations
 
