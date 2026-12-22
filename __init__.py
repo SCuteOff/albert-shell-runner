@@ -1,204 +1,230 @@
-"""
-Albert Terminal Command Plugin
-Esegue comandi direttamente dal launcher Albert nel terminal predefinito.
+"""Albert Terminal Plugin.
 
-Autore: User
-Data: 14 ottobre 2025
-Versione API: 4.0 (Albert 0.24+)
+Runs shell commands and custom JSON aliases in a terminal window from Albert.
+
+Supported API: Albert Python Interface 4.0 (md_iid = "4.0").
 """
 
-from albert import *
-import subprocess
-import json
-import os
+from __future__ import annotations
+
+import html
+import logging
+from pathlib import Path
+from typing import Any
+
+from albert import Action, PluginInstance, StandardItem, TriggerQueryHandler
+
+try:
+    from . import core
+except ImportError:
+    import core
+
+logger = logging.getLogger(__name__)
 
 md_iid = "4.0"
-md_version = "1.0"
+md_version = "1.1"
 md_name = "Terminal"
-md_description = "Esegui comandi shell direttamente da Albert"
+md_description = "Run shell commands and custom aliases in a terminal from Albert"
 md_license = "MIT"
-md_url = "https://github.com/yourusername/albert-terminal-plugin"
-md_authors = "@yourusername"
+md_url = "https://github.com/SCuteOff/Terminal-Albert-plugin"
+md_authors = "@SCuteOff"
 
 
 class Plugin(PluginInstance, TriggerQueryHandler):
-    """Plugin per eseguire comandi terminal da Albert"""
-    
-    def __init__(self):
+    """Albert trigger plugin that executes shell commands and aliases."""
+
+    def __init__(self) -> None:
         PluginInstance.__init__(self)
         TriggerQueryHandler.__init__(self)
-        self.terminal = self._find_terminal()
-        self.config_file = os.path.expanduser("~/.config/albert/terminal-aliases.json")
-        self.aliases = self._load_aliases()
-        
-        # Alias speciale per editare il file di configurazione
-        self.aliases['edit-aliases'] = f'nano {self.config_file}'
-    
-    def _load_aliases(self):
-        """Carica gli alias dal file di configurazione"""
-        if os.path.exists(self.config_file):
-            try:
-                with open(self.config_file, 'r') as f:
-                    return json.load(f)
-            except:
-                pass
-        return {}
-    
-    def _save_aliases(self):
-        """Salva gli alias nel file di configurazione"""
+        self.terminal: core.TerminalSpec | None = core.detect_terminal()
+        self.config_path: Path = core.get_default_config_path()
+        self._aliases_mtime_ns: int | None = None
+        self.aliases: dict[str, str] = {}
+        self._refresh_aliases(force=True)
+
+    def _refresh_aliases(self, *, force: bool = False) -> None:
+        """Reload aliases when the configuration file has been created, updated, or removed."""
         try:
-            os.makedirs(os.path.dirname(self.config_file), exist_ok=True)
-            # Rimuovi l'alias speciale prima di salvare
-            aliases_to_save = {k: v for k, v in self.aliases.items() if k != 'edit-aliases'}
-            with open(self.config_file, 'w') as f:
-                json.dump(aliases_to_save, f, indent=2)
-            return True
-        except Exception as e:
-            print(f"Errore nel salvataggio degli alias: {e}")
-            return False
-    
-    def id(self):
-        return __name__
-    
-    def name(self):
-        return md_name
-    
-    def description(self):
-        return md_description
-    
-    def defaultTrigger(self):
-        return 'cmd '
-    
-    def synopsis(self, *args):
-        return "<comando da eseguire>"
-    
-    def configWidget(self):
-        """Crea il widget di configurazione - Solo visualizzazione"""
-        # Prepara la lista degli alias (escludi edit-aliases dalla visualizzazione)
-        alias_items = []
-        for alias, cmd in sorted(self.aliases.items()):
-            if alias != 'edit-aliases':
-                alias_items.append(f"  <b>{alias}</b> → {cmd}")
-        
-        if not alias_items:
-            alias_list = "<i>Nessun alias configurato</i>"
-        else:
-            alias_list = "<br>".join(alias_items)
-        
-        return [
-            {
-                'type': 'label',
-                'text': '<h2>📋 Alias Configurati</h2>',
-            },
-            {
-                'type': 'label',
-                'text': f'<div style="background: #f5f5f5; padding: 15px; border-radius: 8px; border-left: 4px solid #4CAF50;">{alias_list}</div>',
-                'widget_properties': {'wordWrap': True}
-            },
-            {
-                'type': 'label',
-                'text': '<hr style="margin: 20px 0;">',
-            },
-            {
-                'type': 'label',
-                'text': '<h2>✏️ Modifica Alias</h2>',
-            },
-            {
-                'type': 'label',
-                'text': '<p><b>💡 Usa l\'alias speciale per editare la configurazione:</b></p>',
-                'widget_properties': {'wordWrap': True}
-            },
-            {
-                'type': 'label',
-                'text': '<pre style="background: #2d2d2d; color: #0f0; padding: 15px; border-radius: 5px; font-size: 14px;">cmd edit-aliases</pre>',
-            },
-            {
-                'type': 'label',
-                'text': '<p>Questo comando aprirà nano per modificare il file JSON.<br>Dopo aver salvato (Ctrl+O, Invio, Ctrl+X), riavvia Albert.</p>',
-                'widget_properties': {'wordWrap': True}
-            },
-            {
-                'type': 'label',
-                'text': '<hr style="margin: 20px 0;">',
-            },
-            {
-                'type': 'label',
-                'text': '<h3>📝 Formato JSON</h3>',
-            },
-            {
-                'type': 'label',
-                'text': '<pre style="background: #f0f0f0; padding: 10px; border-radius: 5px;">{\n  "update": "sudo apt update && apt upgrade -y",\n  "ll": "ls -lah --color=auto",\n  "myip": "curl ifconfig.me",\n  "gs": "git status"\n}</pre>',
-            },
-            {
-                'type': 'label',
-                'text': '<hr style="margin: 20px 0;">',
-            },
-            {
-                'type': 'label',
-                'text': f'<p style="color: #666;"><small>📄 File: <code>{self.config_file}</code><br>🔄 Riavvia Albert dopo le modifiche</small></p>',
-                'widget_properties': {'wordWrap': True}
-            }
-        ]
-    
-    def _find_terminal(self):
-        """Trova il terminal disponibile"""
-        terminals = [
-            ('ptyxis', ['--', 'bash', '-c']),
-            ('gnome-terminal', ['--', 'bash', '-c']),
-            ('konsole', ['-e', 'bash', '-c']),
-            ('xterm', ['-e', 'bash', '-c']),
-        ]
-        
-        for term, args in terminals:
-            try:
-                result = subprocess.run(['which', term], capture_output=True, timeout=1)
-                if result.returncode == 0:
-                    return (term, args)
-            except:
-                pass
-        
-        return ('xterm', ['-e', 'bash', '-c'])
-    
-    def handleTriggerQuery(self, query):
-        """Gestisce la query"""
-        cmd = query.string.strip()
-        
-        if not cmd:
-            # Mostra help con l'alias speciale evidenziato
-            query.add(StandardItem(
-                id="help",
-                text="Digita un comando shell o un alias",
-                subtext=f"💡 Alias speciali: edit-aliases | Alias disponibili: {', '.join([a for a in self.aliases.keys() if a != 'edit-aliases'])}" if len(self.aliases) > 1 else "💡 Usa 'cmd edit-aliases' per configurare"
-            ))
+            current_mtime_ns: int | None = self.config_path.stat().st_mtime_ns
+        except OSError:
+            current_mtime_ns = None
+
+        if not force and current_mtime_ns == self._aliases_mtime_ns:
             return
-        
-        # Controlla se è un alias
-        actual_cmd = self.aliases.get(cmd, cmd)
-        is_alias = cmd in self.aliases
-        
-        action = Action(
-            "run",
-            "Esegui nel terminal",
-            lambda c=actual_cmd: self._run(c)
+
+        self._aliases_mtime_ns = current_mtime_ns
+        self.aliases = core.load_aliases(self.config_path)
+
+    def id(self) -> str:
+        return __name__
+
+    def name(self) -> str:
+        return md_name
+
+    def description(self) -> str:
+        return md_description
+
+    def defaultTrigger(self) -> str:
+        return "cmd "
+
+    def synopsis(self, query: str = "") -> str:
+        return "<command or alias>"
+
+    def configWidget(self) -> list[dict[str, Any]]:
+        """Build a read-only configuration summary widget for Albert settings."""
+        self._refresh_aliases()
+
+        alias_rows = [
+            f"<b>{html.escape(alias)}</b> &rarr; <code>{html.escape(command)}</code>"
+            for alias, command in sorted(self.aliases.items())
+            if alias != core.EDIT_ALIASES_COMMAND
+        ]
+        alias_html = (
+            "<br>".join(alias_rows) if alias_rows else "<i>No custom aliases configured.</i>"
         )
-        
-        query.add(StandardItem(
-            id=f"run_{cmd}",
-            text=f"Esegui: {actual_cmd}" + (" 🔖" if is_alias else ""),
-            subtext=f"Apre {self.terminal[0]} ed esegue il comando" + (f" | Alias: {cmd}" if is_alias else ""),
-            actions=[action]
-        ))
-    
-    def _run(self, command):
-        """Esegue il comando"""
-        try:
-            term, args = self.terminal
-            full_cmd = f"cd ~; {command}; echo ''; read -p 'Premi Invio per chiudere...'"
-            subprocess.Popen(
-                [term] + args + [full_cmd],
-                cwd=os.path.expanduser("~"),
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
+        terminal_label = (
+            html.escape(self.terminal.name) if self.terminal is not None else "<i>None detected</i>"
+        )
+        escaped_path = html.escape(str(self.config_path))
+
+        return [
+            {"type": "label", "text": "<h3>Configured Aliases</h3>"},
+            {
+                "type": "label",
+                "text": (
+                    '<div style="padding: 10px; border-left: 3px solid #4CAF50;">'
+                    f"{alias_html}</div>"
+                ),
+                "widget_properties": {"wordWrap": True},
+            },
+            {"type": "label", "text": "<h3>Edit Aliases</h3>"},
+            {
+                "type": "label",
+                "text": (
+                    "<p>Run <code>cmd edit-aliases</code> in Albert to open the JSON file "
+                    "using <code>$VISUAL</code>, <code>$EDITOR</code>, or "
+                    "<code>nano</code>/<code>vi</code>. Changes reload automatically.</p>"
+                ),
+                "widget_properties": {"wordWrap": True},
+            },
+            {
+                "type": "label",
+                "text": (
+                    "<pre>{\n"
+                    '  "update": "sudo apt update && sudo apt upgrade -y",\n'
+                    '  "ll": "ls -lah --color=auto",\n'
+                    '  "gs": "git status"\n'
+                    "}</pre>"
+                ),
+            },
+            {
+                "type": "label",
+                "text": (
+                    f"<p><small>Config file: <code>{escaped_path}</code><br>"
+                    f"Detected terminal: <code>{terminal_label}</code></small></p>"
+                ),
+                "widget_properties": {"wordWrap": True},
+            },
+        ]
+
+    def handleTriggerQuery(self, query: Any) -> None:
+        """Handle triggered queries for commands, aliases, and alias editing."""
+        self._refresh_aliases()
+
+        if self.terminal is None:
+            supported = ", ".join(spec.name for spec in core.SUPPORTED_TERMINALS)
+            query.add(
+                StandardItem(
+                    id="no_terminal",
+                    text="No supported terminal emulator found",
+                    subtext=f"Install one of: {supported}",
+                )
             )
-        except:
-            pass
+            return
+
+        resolved = core.resolve_query(query.string, self.aliases)
+
+        if resolved.kind == "empty":
+            user_aliases = sorted(
+                name for name in self.aliases if name != core.EDIT_ALIASES_COMMAND
+            )
+            subtext = (
+                f"Aliases: {', '.join(user_aliases)} | Built-in: {core.EDIT_ALIASES_COMMAND}"
+                if user_aliases
+                else f"Run 'cmd {core.EDIT_ALIASES_COMMAND}' to configure aliases"
+            )
+            query.add(
+                StandardItem(
+                    id="help",
+                    text="Type a shell command or alias",
+                    subtext=subtext,
+                )
+            )
+            return
+
+        if resolved.kind == "edit_aliases":
+            editor_argv = core.resolve_editor()
+            if editor_argv is None:
+                query.add(
+                    StandardItem(
+                        id="no_editor",
+                        text="No text editor found",
+                        subtext="Set $VISUAL or $EDITOR, or install nano or vi",
+                    )
+                )
+                return
+
+            editor_display = " ".join(editor_argv)
+            query.add(
+                StandardItem(
+                    id="edit_aliases",
+                    text=f"Edit aliases ({editor_display})",
+                    subtext=f"Opens {self.config_path} in {self.terminal.name}",
+                    actions=[
+                        Action(
+                            "edit",
+                            "Edit aliases",
+                            lambda term=self.terminal, ed=editor_argv: self._edit_aliases(term, ed),
+                        )
+                    ],
+                )
+            )
+            return
+
+        command = resolved.command
+        assert command is not None
+        is_alias = resolved.kind == "alias"
+        subtext = (
+            f"Run in {self.terminal.name} (alias: {resolved.alias_name})"
+            if is_alias
+            else f"Run in {self.terminal.name}"
+        )
+        query.add(
+            StandardItem(
+                id=f"run_{resolved.raw}",
+                text=f"Run: {command}",
+                subtext=subtext,
+                actions=[
+                    Action(
+                        "run",
+                        "Run in terminal",
+                        lambda term=self.terminal, cmd=command: self._run_command(term, cmd),
+                    )
+                ],
+            )
+        )
+
+    def _run_command(self, terminal: core.TerminalSpec, command: str) -> None:
+        """Launch a shell command inside the selected terminal."""
+        argv = core.build_shell_terminal_argv(terminal, command)
+        core.launch_process(argv)
+
+    def _edit_aliases(self, terminal: core.TerminalSpec, editor_argv: list[str]) -> None:
+        """Ensure the alias file exists and open it in the resolved editor."""
+        try:
+            core.ensure_config_file(self.config_path)
+        except OSError as exc:
+            logger.error("Failed to create alias config file %s: %s", self.config_path, exc)
+            return
+        argv = core.build_edit_terminal_argv(terminal, editor_argv, self.config_path)
+        core.launch_process(argv)

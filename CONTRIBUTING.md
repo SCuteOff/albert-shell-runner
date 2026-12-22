@@ -1,84 +1,45 @@
-# 🤝 Contributing to Albert Terminal Plugin
+# Contributing
 
-Grazie per il tuo interesse nel contribuire! ❤️
+Contributions are welcome. Keep changes small, focused, and aligned with the repository's minimal dependency philosophy.
 
-## 🎯 Come Contribuire
+## Requirements
 
-### Segnalare Bug
+- Python 3.10+
+- Albert with Python Plugin Interface `4.0` (`md_iid = "4.0"`) for runtime testing on Linux
+- `pytest` and `ruff` for local checks (no Albert installation required)
 
-Se trovi un bug, apri una [Issue](https://github.com/yourusername/albert-terminal-plugin/issues) con:
+## Development Setup
 
-- **Descrizione chiara** del problema
-- **Passi per riprodurlo**
-- **Comportamento atteso vs ottenuto**
-- **Screenshot** (se applicabile)
-- **Versione di Albert** (`albert --version`)
-- **Sistema Operativo** e versione
+```bash
+git clone https://github.com/SCuteOff/Terminal-Albert-plugin.git
+cd Terminal-Albert-plugin
+python -m pip install pytest ruff
+```
 
-### Proporre Nuove Funzionalità
+## Checks Before Opening a Pull Request
 
-Apri una Issue con:
+Run all CI checks locally:
 
-- **Descrizione della funzionalità**
-- **Caso d'uso** (perché è utile?)
-- **Esempi** di utilizzo
+```bash
+ruff check .
+ruff format --check .
+pytest -v
+```
 
-### Pull Requests
+Keep pure logic in `core.py` and Albert-specific bindings in `__init__.py` so unit tests stay independent of the Albert runtime.
 
-1. **Fork** il repository
-2. Crea un **branch** per la tua feature:
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-3. **Committa** le modifiche:
-   ```bash
-   git commit -m "Add: amazing feature"
-   ```
-4. **Push** al branch:
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-5. Apri una **Pull Request**
+## Reporting Bugs
 
-## 📝 Guidelines
+Open an issue at <https://github.com/SCuteOff/Terminal-Albert-plugin/issues> including:
 
-### Codice
+- Steps to reproduce
+- Expected vs. actual behavior
+- Linux distribution, desktop environment, and terminal emulator
+- Albert version (`albert --version`) and Python version
 
-- Usa **Python 3.8+**
-- Segui **PEP 8** per lo stile
-- Aggiungi **docstring** alle funzioni
-- Mantieni la **compatibilità** con Albert API 4.0
+## Pull Requests
 
-### Commit Messages
-
-Usa prefissi chiari:
-
-- `Add:` nuove funzionalità
-- `Fix:` correzioni bug
-- `Update:` aggiornamenti
-- `Docs:` documentazione
-- `Refactor:` refactoring
-
-**Esempio:** `Fix: resolve icon warning in StandardItem`
-
-### Testing
-
-Prima di fare una PR:
-
-1. ✅ Testa il plugin localmente
-2. ✅ Verifica che non ci siano warning
-3. ✅ Controlla la compatibilità con Albert 0.24+
-
-## 📚 Risorse
-
-- [Albert Documentation](https://albertlauncher.github.io)
-- [Python API Reference](https://albertlauncher.github.io/python/)
-- [Albert GitHub](https://github.com/albertlauncher/albert)
-
-## ❓ Domande?
-
-Non esitare a chiedere! Apri una Issue o contattami.
-
----
-
-**Grazie per il tuo contributo! 🎉**
+1. Fork the repository and create a branch from `main`.
+2. Make focused changes with tests covering new or changed behavior.
+3. Ensure `ruff check .`, `ruff format --check .`, and `pytest -v` pass.
+4. Open a pull request describing the change and how you tested it.
